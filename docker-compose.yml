@@ -1,0 +1,80 @@
+# NOTE: "version" field removed — it's obsolete in modern Docker Compose
+
+services:
+
+  # ── OTel Collector ─────────────────────────────────────────────
+  # The middleman: receives from your app, routes to Prometheus + Jaeger
+  collector:
+    image: otel/opentelemetry-collector-contrib:0.99.0
+    container_name: otel-collector
+    command: ["--config=/etc/otel-collector-config.yaml"]
+    volumes:
+      - ./collector/otel-collector-config.yaml:/etc/otel-collector-config.yaml
+    ports:
+      - "4317:4317"   # gRPC — your app sends here
+      - "4318:4318"   # HTTP — alternative
+      - "9464:9464"   # Prometheus scrapes app metrics here
+      - "8888:8888"   # Collector's own health metrics
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - monitoring
+
+  # ── Prometheus ─────────────────────────────────────────────────
+  # Pulls metrics from Collector every 5s, stores them
+  prometheus:
+    image: prom/prometheus:v2.51.2
+    container_name: prometheus
+    volumes:
+      - ./collector/prometheus.yaml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.enable-lifecycle'
+    ports:
+      - "9090:9090"
+    depends_on:
+      - collector
+    networks:
+      - monitoring
+
+  # ── Grafana ────────────────────────────────────────────────────
+  # Dashboard UI — reads from Prometheus
+  grafana:
+    image: grafana/grafana:10.4.2
+    container_name: grafana
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./collector/grafana-datasources.yaml:/etc/grafana/provisioning/datasources/ds.yaml
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+    networks:
+      - monitoring
+
+  # ── Jaeger ─────────────────────────────────────────────────────
+  # Distributed tracing UI — shows request journeys
+  jaeger:
+    image: jaegertracing/all-in-one:1.56
+    container_name: jaeger
+    environment:
+      - COLLECTOR_OTLP_ENABLED=true
+    ports:
+      - "16686:16686"
+      - "14250:14250"
+    networks:
+      - monitoring
+
+networks:
+  monitoring:
+    driver: bridge
+
+volumes:
+  prometheus_data:
+  grafana_data:

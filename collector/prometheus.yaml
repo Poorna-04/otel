@@ -1,0 +1,63 @@
+# ================================================================
+# PROMETHEUS CONFIGURATION
+# ================================================================
+#
+# ── HOW PROMETHEUS WORKS ─────────────────────────────────────
+#
+#  Prometheus uses a PULL model (also called "scraping").
+#
+#  Think of it like a meter reader who visits your house every
+#  few seconds, reads the electric meter, and writes down the
+#  number. Prometheus visits your services, reads their metrics,
+#  and stores the numbers in its own database.
+#
+#  Every scrape_interval seconds, Prometheus sends an HTTP GET
+#  request to each target's /metrics URL and downloads the data.
+#
+#  This is different from your app, which PUSHES to the Collector.
+#  Prometheus PULLS from the Collector's exposed metrics endpoint.
+#
+# ── THE FLOW ─────────────────────────────────────────────────
+#
+#  App → pushes metrics → OTel Collector (port 4317, OTLP)
+#  Prometheus → pulls metrics → OTel Collector (port 9464, HTTP)
+#
+#  So the Collector is the bridge between "push" and "pull".
+#
+# ================================================================
+
+global:
+  scrape_interval: 5s      # Visit each target every 5 seconds
+  evaluation_interval: 5s  # Check alert rules every 5 seconds
+
+scrape_configs:
+
+  # ── TARGET 1: Your App's Metrics (via Collector) ─────────────
+  - job_name: 'otel-app-metrics'
+    # Prometheus visits: http://collector:9464/metrics every 5s
+    # "collector" = Docker service name (internal DNS)
+    static_configs:
+      - targets: ['collector:9464']
+        labels:
+          # These labels are added to EVERY metric scraped from here.
+          # In Grafana you can filter: {group="application"}
+          group: 'application'
+          service: 'otel-app'
+
+  # ── TARGET 2: Collector's Own Health Metrics ─────────────────
+  - job_name: 'otel-collector-health'
+    # Monitor the Collector itself. Is it processing data? Any drops?
+    static_configs:
+      - targets: ['collector:8888']
+        labels:
+          group: 'infrastructure'
+          service: 'otel-collector'
+
+  # ── TARGET 3: Prometheus Itself ──────────────────────────────
+  - job_name: 'prometheus'
+    # Prometheus monitoring itself — useful to know if it's healthy
+    static_configs:
+      - targets: ['localhost:9090']
+        labels:
+          group: 'infrastructure'
+          service: 'prometheus'

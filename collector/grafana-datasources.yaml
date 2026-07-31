@@ -1,0 +1,40 @@
+apiVersion: 1
+
+# ================================================================
+# GRAFANA DATASOURCE AUTO-PROVISIONING
+# ================================================================
+#
+# Without this file:
+#   Every time you start Grafana fresh, you'd have to manually:
+#   1. Open Grafana → Connections → Data Sources
+#   2. Click Add → Choose Prometheus
+#   3. Type in the URL
+#   4. Save
+#
+# WITH this file:
+#   Grafana reads this on startup and connects to Prometheus
+#   automatically. You open Grafana and it's already connected.
+#   No manual setup needed.
+#
+# ================================================================
+
+datasources:
+
+  # Connect Grafana → Prometheus
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    # "proxy" means Grafana's backend talks to Prometheus.
+    # The browser talks to Grafana, Grafana talks to Prometheus.
+    # (Not the browser talking directly to Prometheus.)
+
+    url: http://prometheus:9090
+    # "prometheus" = Docker service name (internal DNS resolves it)
+    # Port 9090 = Prometheus API
+
+    isDefault: true
+    # This becomes the default datasource when creating new panels.
+    # So when you create a new graph, it auto-selects Prometheus.
+
+    editable: true
+    # You can still edit this via the Grafana UI if you want.
